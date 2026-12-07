@@ -1,56 +1,289 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>GT-1 MIDI Bridge v0.3</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#111827">
+<title>GT-1 MIDI Bridge v0.3 BLE</title>
 <style>
-:root{color-scheme:dark;--bg:#111827;--panel:#1f2937;--line:#374151;--text:#f3f4f6;--muted:#9ca3af;--good:#34d399;--warn:#fbbf24;--bad:#fb7185;--accent:#60a5fa}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:1100px;margin:auto;padding:18px}h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}.sub,.hint{color:var(--muted)}.sub{margin:0 0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:7px 0}button,select,input,textarea{font:inherit;color:var(--text);background:#111827;border:1px solid #4b5563;border-radius:7px;padding:8px}button{cursor:pointer;background:#26364d}button:hover{border-color:var(--accent)}button.primary{background:#1d4ed8;border-color:#60a5fa}button.danger{background:#4c1d2a}.status{font-weight:700}.ok{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}label{display:flex;gap:6px;align-items:center}.pedal{border:1px solid var(--line);border-radius:10px;padding:12px}.pedal.on{outline:2px solid var(--good)}.pedal h3{display:flex;justify-content:space-between}.cc{width:70px}.syx{width:100%;min-height:58px;font-family:ui-monospace,monospace;font-size:12px}.log{background:#0b1220;border:1px solid var(--line);border-radius:8px;height:220px;overflow:auto;padding:8px;font:12px ui-monospace,monospace;white-space:pre-wrap}.pill{padding:3px 7px;border-radius:999px;background:#374151;font-size:12px}.notice{border-left:4px solid var(--warn);padding:8px 10px;background:#302813;color:#fde68a}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:650px){.two{grid-template-columns:1fr}main{padding:12px}}
-</style></head>
-<body><main>
-<h1>GT-1 MIDI Bridge v0.3</h1>
-<p class="sub">Chocolate Plus BLE MIDI 입력 → 웹앱 → GT-1 USB MIDI SysEx 출력</p>
-<div class="notice">SysEx는 임의로 생성하지 않습니다. 각 페달에 실제로 검증한 ON/OFF 메시지를 직접 입력하세요.</div>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d30;--line:#2a3852;--muted:#9aabc4;--text:#edf3ff;--blue:#60a5fa;--green:#34d399;--red:#fb7185;--amber:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,"Noto Sans KR",sans-serif;padding:18px;max-width:800px;margin:auto}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 12px}.sub{color:var(--muted);font-size:12px;margin-top:5px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;margin:14px 0}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.btn{border:0;border-radius:10px;padding:12px 14px;background:#2563eb;color:white;font-weight:650;font-size:14px;cursor:pointer}
+.btn.secondary{background:#334155}.btn.green{background:#047857}.btn.warn{background:#92400e}.btn:disabled{opacity:.45}
+.status{padding:7px 10px;border-radius:99px;background:#26344b;color:var(--muted);font-size:12px}
+.status.ok{background:#064e3b;color:#a7f3d0}.status.bad{background:#4c1725;color:#fecdd3}.status.wait{background:#51350c;color:#fde68a}
+.hint{color:var(--muted);font-size:13px;line-height:1.55}.device{font-size:13px;padding:9px;background:#0e1728;border-radius:8px;margin-top:7px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.effect{background:#0e1728;border:1px solid var(--line);border-radius:11px;padding:12px}
+.effect strong{display:block;margin-bottom:8px}.effect input{width:75px}.effect button{padding:8px 10px}
+.field{display:flex;flex-direction:column;gap:5px;margin:8px 0}.field label{font-size:12px;color:var(--muted)}
+input,select,textarea{background:#0b1425;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;max-width:100%}
+textarea{width:100%;min-height:65px;font-family:ui-monospace,monospace;font-size:12px}
+.log{white-space:pre-wrap;word-break:break-word;background:#080e1a;padding:10px;border-radius:8px;max-height:220px;overflow:auto;font:11px ui-monospace,monospace;color:#c4d2e8}
+.small{font-size:11px;color:var(--muted)}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){body{padding:12px}.grid,.two{grid-template-columns:1fr}.btn{padding:11px 12px}}
+</style>
+</head>
+<body>
+<header><div class="row between"><h1>GT-1 MIDI Bridge</h1><span class="status">v0.3 · BLE 통합판</span></div>
+<div class="sub">Chocolate Plus BLE MIDI → Chrome → USB MIDI → BOSS GT-1</div></header>
 
-<section class="panel"><h2>연결 상태 · 독립 진단</h2><div class="grid">
-<div><h3>Chocolate Plus · BLE MIDI 입력</h3><div id="bleStatus" class="status warn">연결 안 됨</div><div class="row"><button id="bleConnect" class="primary">BLE 연결</button><button id="bleDisconnect">BLE 해제</button></div><div class="hint">BLE MIDI 표준 서비스/notify 특성을 사용합니다.</div></div>
-<div><h3>BOSS GT-1 · USB Web MIDI 출력</h3><div id="midiStatus" class="status warn">권한/연결 안 됨</div><div class="row"><button id="midiConnect" class="primary">USB MIDI 연결</button><button id="midiDisconnect">출력 해제</button></div><label><input id="sysexPermission" type="checkbox"> SysEx 권한 요청</label><div class="hint">Android Chrome에서는 USB OTG와 HTTPS가 필요합니다.</div></div>
-</div><div id="diagnostics" class="hint" style="margin-top:10px"></div></section>
+<section class="panel">
+<h2>1. 브라우저 환경</h2>
+<div id="secure" class="row"><span class="status wait">확인 중</span></div>
+<p class="hint" id="secureHint">BLE 연결은 HTTPS 보안 컨텍스트와 Web Bluetooth가 필요하고, GT-1 출력은 Web MIDI가 필요해.</p>
+</section>
 
-<section class="panel"><h2>페달 설정 A–D</h2><p class="hint">CC는 고정되지 않습니다. “입력 학습”을 누른 뒤 Chocolate Plus의 해당 스위치를 한 번 눌러 재지정하세요. 유효한 CC 입력마다 ON/OFF SysEx가 번갈아 전송됩니다.</p><div id="pedals" class="grid"></div></section>
+<section class="panel">
+<h2>2. Chocolate Plus BLE MIDI 연결</h2>
+<p class="hint">이 버튼을 누르면 FootCtrlPlus 장치 선택창이 열려. BLE 설정용 AE40/AE42 트래픽은 MIDI 입력으로 사용하지 않고, 표준 BLE-MIDI 서비스만 구독해.</p>
+<div class="row">
+<button class="btn" id="btnBle">BLE MIDI 연결</button>
+<button class="btn secondary" id="btnBleOff" disabled>BLE 연결 해제</button>
+<span id="bleStatus" class="status wait">연결 대기</span>
+</div>
+<div id="bleDevice" class="device">연결된 BLE 장치 없음</div>
+<div class="small" style="margin-top:8px">서비스: 03b80e5a-ede8-4b33-a751-6ce34ec4c700</div>
+<div class="small">특성: 7772e5db-3868-4112-a1a9-f2669d106bf3</div>
+</section>
 
-<section class="panel"><div class="row"><h2 style="margin:0 auto 0 0">MIDI 로그</h2><button id="clearLog" class="danger">로그 지우기</button></div><div id="log" class="log"></div></section>
-</main>
+<section class="panel">
+<h2>3. GT-1 USB MIDI 연결</h2>
+<p class="hint">PC에서는 GT-1을 USB로 직접 연결해서 테스트할 수 있어. Android에서는 USB 호스트(OTG) 연결이 별도로 필요해.</p>
+<div class="row">
+<button class="btn" id="btnMidi">일반 MIDI 연결</button>
+<button class="btn secondary" id="btnSysex" disabled>SysEx 권한 요청</button>
+</div>
+<div class="two">
+<div><div class="small">MIDI 입력 장치</div><div id="inputs" class="device">아직 연결하지 않았어.</div></div>
+<div><div class="small">MIDI 출력 장치</div><div id="outputs" class="device">아직 연결하지 않았어.</div></div>
+</div>
+<div class="field"><label for="outputSelect">GT-1 출력 장치 선택</label><select id="outputSelect"><option value="">장치를 먼저 연결해</option></select></div>
+<div class="small" id="midiStatus">MIDI 미연결</div>
+</section>
+
+<section class="panel">
+<h2>4. 입력 확인 및 CC 학습</h2>
+<p class="hint">BLE 풋스위치를 누르면 아래 로그에 수신 메시지가 표시돼. 각 버튼의 '입력 학습'을 누른 뒤 원하는 풋스위치를 누르면 CC 번호가 자동 등록돼.</p>
+<div id="lastMsg" class="device">입력 대기 중</div>
+<div class="row" style="margin-top:9px"><button class="btn secondary" id="clearLog">로그 지우기</button></div>
+<div id="log" class="log" style="margin-top:9px">진단 로그가 여기에 표시돼.</div>
+</section>
+
+<section class="panel">
+<h2>5. 이펙터 매핑</h2>
+<p class="hint">각 풋스위치에 CC 번호와 ON/OFF SysEx를 지정해. CC 입력의 값이 0보다 큰 상태로 바뀌는 순간 한 번 전환하고, 값이 0으로 돌아오면 다음 입력을 받을 준비를 해.</p>
+<div class="grid" id="effects"></div>
+</section>
+
+<section class="panel">
+<h2>6. SysEx 직접 전송 테스트</h2>
+<div class="field"><label for="sysexText">SysEx 메시지 (HEX)</label><textarea id="sysexText" placeholder="F0 41 ... F7"></textarea></div>
+<div class="row"><button class="btn warn" id="sendSysex" disabled>선택한 출력으로 전송</button></div>
+<p class="small">GT-1용 SysEx 값은 검증된 메시지만 입력해.</p>
+</section>
+
 <script>
 'use strict';
-const BLE_SERVICE='03B80E5A-EDE8-4B33-A751-6CE34EC4C700';
-const BLE_CHARACTERISTIC='7772E5DB-3868-4112-A1A9-F2669D106BF3';
-const KEY='gt1-midi-bridge-v03';
-const defaults={version:3,pedals:[{name:'A',cc:null,state:false,sysexOn:'',sysexOff:''},{name:'B',cc:null,state:false,sysexOn:'',sysexOff:''},{name:'C',cc:null,state:false,sysexOn:'',sysexOff:''},{name:'D',cc:null,state:false,sysexOn:'',sysexOff:''}]};
-let cfg=loadCfg(), bleDevice=null, bleChar=null, midiAccess=null, midiOut=null, learning=null, lastPress=new Map(), runningStatus=null;
 const $=id=>document.getElementById(id);
-function loadCfg(){try{const x=JSON.parse(localStorage.getItem(KEY));if(x?.pedals?.length===4)return x}catch(e){}return structuredClone(defaults)}
-function saveCfg(){localStorage.setItem(KEY,JSON.stringify(cfg))}
-function log(msg,kind=''){const t=new Date().toLocaleTimeString();const line=document.createElement('div');line.textContent='['+t+'] '+msg;if(kind==='bad')line.style.color='var(--bad)';if(kind==='ok')line.style.color='var(--good)';$('log').append(line);$('log').scrollTop=$('log').scrollHeight}
-function hex(bytes){return [...bytes].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')}
-function setStatus(id,text,cls){const e=$(id);e.textContent=text;e.className='status '+cls}
-function render(){const root=$('pedals');root.innerHTML='';cfg.pedals.forEach((p,i)=>{const d=document.createElement('div');d.className='pedal'+(p.state?' on':'');d.innerHTML=`<h3><span>페달 ${p.name}</span><span class="pill" id="state${i}">${p.state?'ON':'OFF'}</span></h3><div class="row"><label>입력 CC <input class="cc" id="cc${i}" type="number" min="0" max="127" value="${p.cc??''}" placeholder="미지정"></label><button id="learn${i}">입력 학습</button></div><div class="two"><label style="display:block">ON SysEx<textarea class="syx" id="on${i}" placeholder="예: F0 ... F7">${p.sysexOn}</textarea></label><label style="display:block">OFF SysEx<textarea class="syx" id="off${i}" placeholder="예: F0 ... F7">${p.sysexOff}</textarea></label></div><div class="row"><button id="testOn${i}">ON 테스트</button><button id="testOff${i}">OFF 테스트</button><span class="hint" id="last${i}">아직 전송 없음</span></div>`;root.append(d);
-  $(`cc${i}`).onchange=()=>{p.cc=$(`cc${i}`).value===''?null:Number($(`cc${i}`).value);saveCfg();log(`페달 ${p.name} CC 저장: ${p.cc??'미지정'}`)};
-  $(`on${i}`).onchange=()=>{p.sysexOn=$(`on${i}`).value.trim();saveCfg()};$(`off${i}`).onchange=()=>{p.sysexOff=$(`off${i}`).value.trim();saveCfg()};
-  $(`learn${i}`).onclick=()=>{learning=i;log(`페달 ${p.name}: 다음 BLE CC 입력을 학습합니다.`);document.querySelectorAll('[id^=learn]').forEach(b=>b.textContent='입력 학습');$(`learn${i}`).textContent='학습 중…'};
-  $(`testOn${i}`).onclick=()=>sendFor(i,true);$(`testOff${i}`).onclick=()=>sendFor(i,false);
- })}
-function parseHex(s){const clean=s.replace(/0x/gi,'').replace(/[^0-9a-f]/gi,' ');const parts=clean.trim()?clean.trim().split(/\s+/):[];if(!parts.length)throw Error('SysEx가 비어 있습니다.');const a=parts.map(x=>{if(!/^[0-9a-f]{1,2}$/i.test(x))throw Error('16진수 형식 오류: '+x);return parseInt(x,16)});if(a[0]!==0xF0||a[a.length-1]!==0xF7)throw Error('SysEx는 F0로 시작하고 F7로 끝나야 합니다.');return new Uint8Array(a)}
-async function sendSysex(s,label){if(!midiOut){log(label+' 실패: GT-1 출력이 연결되지 않았습니다.','bad');return false}let bytes;try{bytes=parseHex(s)}catch(e){log(label+' 실패: '+e.message,'bad');return false}try{midiOut.send(bytes);log(label+' TX ['+hex(bytes)+']','ok');return true}catch(e){log(label+' 실패: '+e.name+': '+e.message,'bad');return false}}
-async function sendFor(i,on){const p=cfg.pedals[i];const ok=await sendSysex(on?p.sysexOn:p.sysexOff,`페달 ${p.name} ${on?'ON':'OFF'}`);if(ok){$(`last${i}`).textContent=`마지막: ${on?'ON':'OFF'} · ${new Date().toLocaleTimeString()}`}}
-function findPedal(cc){return cfg.pedals.findIndex(p=>p.cc===cc)}
-function handleCC(ch,cc,val){log(`BLE MIDI: B${(0xB0+ch).toString(16).slice(-1).toUpperCase()} ${cc.toString(16).padStart(2,'0').toUpperCase()} ${val.toString(16).padStart(2,'0').toUpperCase()} · CC${cc}=${val}`);if(learning!==null){cfg.pedals[learning].cc=cc;log(`페달 ${cfg.pedals[learning].name} 입력 학습 완료: CC${cc}`,'ok');learning=null;saveCfg();render();return}if(val===0)return;const i=findPedal(cc);if(i<0)return;const now=performance.now(), prev=lastPress.get(i)||0;if(now-prev<250)return;lastPress.set(i,now);cfg.pedals[i].state=!cfg.pedals[i].state;saveCfg();render();sendFor(i,cfg.pedals[i].state)}
-function parseBleMidi(data){const b=[...new Uint8Array(data)];log('BLE notify ['+hex(b)+']');if(b.length<3)return;let i=0;if((b[0]&0x80)!==0)i=1;while(i<b.length){let x=b[i++];if(x<0x80){if(runningStatus===null)continue;x=runningStatus; i--}else if(x<0xF8){runningStatus=x;if(x>=0xF0){if(x===0xF0){while(i<b.length&&b[i]<0x80)i++;}continue}}if(x>=0xF8)continue;const type=x&0xF0,ch=x&0x0F;if(type===0xB0&&i+1<=b.length){const cc=b[i++],val=b[i++]??0;handleCC(ch,cc,val)}else if(type===0xC0&&i<b.length){log(`BLE MIDI: Program Change ch${ch+1} ${b[i++]}`)}else if(type===0x90||type===0x80){if(i+1<=b.length){const n=b[i++],v=b[i++]??0;log(`BLE MIDI: ${type===0x90?'Note On':'Note Off'} ch${ch+1} ${n} ${v}`)}}else{const need=(type===0xC0||type===0xD0)?1:2;i=Math.min(b.length,i+need)}}}
-async function connectBle(){if(!navigator.bluetooth){setStatus('bleStatus','Web Bluetooth 미지원','bad');log('BLE 연결 실패: 이 브라우저가 Web Bluetooth를 지원하지 않습니다.','bad');return}try{setStatus('bleStatus','기기 선택 대기…','warn');bleDevice=await navigator.bluetooth.requestDevice({filters:[{services:[BLE_SERVICE]}],optionalServices:[BLE_SERVICE]});bleDevice.addEventListener('gattserverdisconnected',()=>{bleChar=null;setStatus('bleStatus','연결 끊김','warn');log('BLE 연결이 끊겼습니다.','bad')});const server=await bleDevice.gatt.connect();const service=await server.getPrimaryService(BLE_SERVICE);bleChar=await service.getCharacteristic(BLE_CHARACTERISTIC);await bleChar.startNotifications();bleChar.addEventListener('characteristicvaluechanged',e=>parseBleMidi(e.target.value.buffer));setStatus('bleStatus',`연결됨: ${bleDevice.name||'BLE MIDI'}`,'ok');log('BLE MIDI notify 구독 성공: '+BLE_CHARACTERISTIC,'ok')}catch(e){setStatus('bleStatus','연결 실패','bad');log('BLE 연결 실패: '+e.name+': '+e.message,'bad')}}
-function disconnectBle(){try{if(bleChar)bleChar.stopNotifications();if(bleDevice?.gatt?.connected)bleDevice.gatt.disconnect()}catch(e){}bleChar=null;setStatus('bleStatus','연결 안 됨','warn');log('BLE 연결 해제')}
-async function connectMidi(){if(!navigator.requestMIDIAccess){setStatus('midiStatus','Web MIDI 미지원','bad');log('USB MIDI 실패: Web MIDI API 미지원','bad');return}try{midiAccess=await navigator.requestMIDIAccess({sysex:$('sysexPermission').checked});refreshMidi();midiAccess.onstatechange=refreshMidi;setStatus('midiStatus',midiOut?'출력 연결됨: '+midiOut.name:'MIDI 권한 허용 · 출력 선택 필요',midiOut?'ok':'warn');log('Web MIDI 접근 성공 · 입력/출력 목록을 갱신했습니다.','ok')}catch(e){setStatus('midiStatus','권한/연결 실패','bad');log('Web MIDI 실패: '+e.name+': '+e.message,'bad')}}
-function refreshMidi(){if(!midiAccess)return;const outs=[...midiAccess.outputs.values()];const preferred=outs.find(o=>/GT[- ]?1|BOSS/i.test(o.name));midiOut=preferred||outs[0]||null;const ins=[...midiAccess.inputs.values()];$('diagnostics').textContent=`Web MIDI 입력 ${ins.length}개 · 출력 ${outs.length}개`+(midiOut?` · 선택 출력: ${midiOut.name}`:'');if(midiOut){setStatus('midiStatus','출력 연결됨: '+midiOut.name,'ok');log('USB MIDI 출력 선택: '+midiOut.name,'ok')}else setStatus('midiStatus','MIDI 출력 없음','warn')}
-function disconnectMidi(){midiOut=null;setStatus('midiStatus','출력 해제','warn');log('USB MIDI 출력 선택 해제')}
-$('bleConnect').onclick=connectBle;$('bleDisconnect').onclick=disconnectBle;$('midiConnect').onclick=connectMidi;$('midiDisconnect').onclick=disconnectMidi;$('clearLog').onclick=()=>$('log').replaceChildren();$('sysexPermission').onchange=()=>log('SysEx 권한 설정: '+($('sysexPermission').checked?'요청함':'요청 안 함'));
-render();log('준비됨. BLE와 USB MIDI는 각각 독립적으로 연결하세요.');if(!window.isSecureContext)$('diagnostics').textContent='주의: 현재 보안 컨텍스트가 아닙니다. Android Chrome에서는 HTTPS 페이지를 사용하세요.';
-</script></body></html>
+const MIDI_SERVICE='03b80e5a-ede8-4b33-a751-6ce34ec4c700';
+const MIDI_CHAR='7772e5db-3868-4112-a1a9-f2669d106bf3';
+const names=['OD/DS','DELAY','FX1','FX2'];
+let access=null,sysexAccess=null,activeInput=null;
+let device=null,midiCharacteristic=null,runningStatus=null,learning=null;
+const mappings={};
+const pressedCC=new Set();
+names.forEach(n=>mappings[n]={cc:'',on:'',off:'',state:false});
+function log(s){const el=$('log');el.textContent=`[${new Date().toLocaleTimeString()}] ${s}\\n`+el.textContent;}
+function hex(a){return [...a].map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ');}
+function setStatus(id,text,cls='wait'){const el=$(id);el.textContent=text;el.className='status '+cls;}
+function showSecure(){
+ const secure=window.isSecureContext,hasBle=!!navigator.bluetooth,hasMidi=!!navigator.requestMIDIAccess;
+ $('secure').innerHTML=`<span class="status ${secure?'ok':'bad'}">${secure?'보안 컨텍스트 OK':'HTTPS 필요'}</span><span class="status ${hasBle?'ok':'bad'}">${hasBle?'Web Bluetooth 있음':'Web Bluetooth 없음'}</span><span class="status ${hasMidi?'ok':'bad'}">${hasMidi?'Web MIDI 있음':'Web MIDI 없음'}</span>`;
+ $('secureHint').textContent=!secure?'현재 주소는 보안 컨텍스트가 아니야. HTTPS 주소로 열어야 해.':(!hasBle||!hasMidi)?'브라우저에서 필요한 API 중 일부를 지원하지 않아.':'브라우저 API 확인 완료. BLE와 USB MIDI를 각각 연결해.';
+}
+showSecure();
+
+function fillSelect(id,items,label){
+ const s=$(id),old=s.value;s.innerHTML='';
+ const o=document.createElement('option');o.value='';o.textContent=label;s.append(o);
+ items.forEach(x=>{const op=document.createElement('option');op.value=x.id;op.textContent=x.name||x.id;s.append(op);});
+ if(items.some(x=>x.id===old))s.value=old;else if(items.length===1)s.value=items[0].id;
+}
+function refreshMidi(){
+ if(!access)return;
+ const ins=[...access.inputs.values()],outs=[...access.outputs.values()];
+ $('inputs').textContent=ins.length?ins.map(x=>`${x.name||'(이름 없음)'} · ${x.state} · ${x.connection}`).join('\\n'):'입력 장치 없음';
+ $('outputs').textContent=outs.length?outs.map(x=>`${x.name||'(이름 없음)'} · ${x.state} · ${x.connection}`).join('\\n'):'출력 장치 없음';
+ fillSelect('outputSelect',outs,'GT-1 출력 선택');
+ $('btnSysex').disabled=false;$('sendSysex').disabled=false;
+ $('midiStatus').textContent=`MIDI 접근 성공 · 입력 ${ins.length}개 / 출력 ${outs.length}개`;
+}
+$('btnMidi').addEventListener('click',async()=>{
+ if(!window.isSecureContext){log('MIDI 차단: HTTPS 또는 localhost가 아님');return;}
+ if(!navigator.requestMIDIAccess){log('MIDI 차단: Web MIDI API 미지원');return;}
+ try{
+  access=await navigator.requestMIDIAccess({sysex:false});
+  access.onstatechange=()=>{refreshMidi();log('USB MIDI 장치 상태 변경');};
+  refreshMidi();log('일반 Web MIDI 접근 성공');
+ }catch(e){log(`일반 MIDI 오류: ${e.name}: ${e.message}`);alert(`${e.name}: ${e.message}`);}
+});
+$('btnSysex').addEventListener('click',async()=>{
+ try{
+  sysexAccess=await navigator.requestMIDIAccess({sysex:true});
+  log('SysEx 접근 권한 성공');$('btnSysex').textContent='SysEx 권한 허용됨';$('btnSysex').classList.add('green');
+  refreshMidi();
+ }catch(e){log(`SysEx 권한 오류: ${e.name}: ${e.message}`);alert(`SysEx 권한 요청 실패\\n${e.name}: ${e.message}`);}
+});
+function selectedOutput(){const id=$('outputSelect').value;return (sysexAccess||access)?.outputs.get(id)||access?.outputs.get(id);}
+function parseHex(text){
+ const input=text.trim();
+ if(!input)throw Error('HEX 값을 입력해.');
+ let raw;
+ if(/^[0-9a-fA-F]+$/.test(input)){
+  if(input.length%2!==0)throw Error('HEX 자릿수가 홀수야. 바이트마다 두 자리씩 입력해.');
+  raw=input.match(/[0-9a-fA-F]{2}/g)||[];
+ }else{
+  raw=input.split(/[\s,]+/).filter(Boolean).flatMap(token=>{
+   if(/^[0-9a-fA-F]+$/.test(token)&&token.length>2&&token.length%2===0)return token.match(/[0-9a-fA-F]{2}/g);
+   return [token];
+  });
+ }
+ const bytes=raw.map(v=>{if(!/^[0-9a-fA-F]{1,2}$/.test(v))throw Error('잘못된 HEX: '+v);return parseInt(v,16);});
+ if(bytes.length<2||bytes[0]!==0xF0||bytes.at(-1)!==0xF7)throw Error('SysEx는 F0로 시작하고 F7로 끝나야 해.');
+ return bytes;
+}
+function sendMessage(text,label){
+ const out=selectedOutput();if(!out)throw Error('GT-1 출력 장치를 선택해.');
+ if(!sysexAccess)throw Error('먼저 SysEx 권한 요청을 눌러.');
+ const bytes=parseHex(text);out.send(bytes);log(`OUT ${label||''} ${hex(bytes)}`);
+}
+$('sendSysex').addEventListener('click',()=>{try{sendMessage($('sysexText').value,'수동 전송');}catch(e){alert(e.message);log('전송 실패: '+e.message);}});
+$('outputSelect').addEventListener('change',()=>log('출력 선택: '+$('outputSelect').selectedOptions[0]?.text));
+
+function midiLength(status){
+ if(status>=0x80&&status<=0xEF)return ((status>>4)===0xC||(status>>4)===0xD)?2:3;
+ if(status===0xF1||status===0xF3)return 2;if(status===0xF2)return 3;return 1;
+}
+function decodeBleMidi(bytes){
+ if(bytes.length<3)return [];
+ const out=[];let i=2;
+ while(i<bytes.length){
+  // BLE-MIDI timestamp bytes have the high bit set; skip them between MIDI messages.
+  if(bytes[i]>=0x80 && bytes[i]<=0xBF && (bytes[i]&0x80)) {
+   // A status byte is also >= 0x80. If running status exists and this byte looks
+   // like a timestamp (timestamp high bits), the next byte determines whether it is data.
+   // At the start of a message, status bytes are valid; after a complete message,
+   // the next high-bit byte is a timestamp and is skipped.
+  }
+  let status=bytes[i];
+  if(status<0x80){if(runningStatus==null){i++;continue;}status=runningStatus;}
+  else {i++;if(status<0xF0)runningStatus=status;}
+  const count=midiLength(status)-1,data=[];
+  while(data.length<count&&i<bytes.length){
+   if(bytes[i]&0x80)break;
+   data.push(bytes[i++]);
+  }
+  if(data.length===count)out.push({status,data});
+  else break;
+  // Timestamp bytes may occur before a subsequent MIDI message.
+  if(i<bytes.length && (bytes[i]&0x80) && i+1<bytes.length && (bytes[i+1]&0x80)) i++;
+ }
+ return out;
+}
+function handleMidiMessage(status,data,source='BLE'){
+ const bytes=[status,...data];$('lastMsg').textContent=`${source}: ${hex(bytes)}`;
+ if((status&0xF0)!==0xB0)return;
+ const cc=data[0],value=data[1];
+ if(learning){
+  mappings[learning].cc=String(cc);renderEffects();log(`${learning} 입력 학습 완료: CC ${cc} (ch ${(status&15)+1})`);learning=null;return;
+ }
+ for(const name of names){
+  const m=mappings[name];if(m.cc===''||Number(m.cc)!==cc)continue;
+  if(value===0){pressedCC.delete(name);continue;}
+  if(pressedCC.has(name))continue;
+  pressedCC.add(name);
+  const nextOn=!m.state;
+  const payload=nextOn?m.on:m.off;
+  if(!payload.trim()){log(`${name}: ${nextOn?'ON':'OFF'} SysEx가 비어 있어 전송하지 않음`);continue;}
+  try{sendMessage(payload,`${name} ${nextOn?'ON':'OFF'}`);m.state=nextOn;renderEffects();}
+  catch(e){log(`${name} 전송 실패: ${e.message}`);}
+ }
+}
+function onBleMidi(event){
+ const bytes=new Uint8Array(event.target.value.buffer,event.target.value.byteOffset,event.target.value.byteLength);
+ log(`BLE notify [${hex(bytes)}]`);
+ const messages=decodeBleMidi(bytes);
+ if(!messages.length){log('해석 가능한 MIDI 메시지 없음','warn');return;}
+ for(const m of messages){log(`BLE MIDI ${hex([m.status,...m.data])}`);handleMidiMessage(m.status,m.data,'BLE');}
+}
+function disconnected(){
+ midiCharacteristic=null;setStatus('bleStatus','연결 해제됨','wait');
+ $('bleDevice').textContent='연결된 BLE 장치 없음';$('btnBle').disabled=false;$('btnBleOff').disabled=true;
+ log('BLE GATT 연결 해제');
+}
+async function disconnectBle(){if(device?.gatt?.connected)device.gatt.disconnect();else disconnected();}
+$('btnBleOff').addEventListener('click',disconnectBle);
+
+$('btnBle').addEventListener('click',()=>{
+ // requestDevice() is deliberately called immediately in the click handler,
+ // before any await, so Chrome's transient user activation is still available.
+ if(!window.isSecureContext){setStatus('bleStatus','HTTPS 보안 컨텍스트가 필요해','bad');log('BLE 차단: HTTPS가 아님');return;}
+ if(!navigator.bluetooth){setStatus('bleStatus','Web Bluetooth 미지원','bad');log('BLE 차단: navigator.bluetooth 없음');return;}
+ setStatus('bleStatus','장치 선택 대기 중…','wait');
+ let chooser;
+ try{
+  chooser=navigator.bluetooth.requestDevice({
+   filters:[{namePrefix:'FootCtrlPlus'},{services:[MIDI_SERVICE]}],
+   optionalServices:[MIDI_SERVICE]
+  });
+ }catch(e){setStatus('bleStatus',`${e.name}: ${e.message}`,'bad');log(`BLE 선택창 호출 실패: ${e.name}: ${e.message}`);return;}
+ connectChosenDevice(chooser);
+});
+async function connectChosenDevice(chooser){
+ try{
+  device=await chooser;
+  device.addEventListener('gattserverdisconnected',disconnected);
+  $('bleDevice').textContent=`선택 장치: ${device.name||'이름 없음'}`;
+  setStatus('bleStatus','GATT 연결 중…','wait');
+  const server=await device.gatt.connect();
+  const service=await server.getPrimaryService(MIDI_SERVICE);
+  midiCharacteristic=await service.getCharacteristic(MIDI_CHAR);
+  await midiCharacteristic.startNotifications();
+  midiCharacteristic.addEventListener('characteristicvaluechanged',onBleMidi);
+  setStatus('bleStatus','BLE-MIDI 수신 중','ok');
+  $('btnBle').disabled=true;$('btnBleOff').disabled=false;
+  log(`BLE-MIDI 구독 성공: ${MIDI_CHAR}`);
+ }catch(e){
+  setStatus('bleStatus',`${e.name||'Error'}: ${e.message}`,'bad');
+  log(`BLE 연결 실패: ${e.name||'Error'} — ${e.message}`);
+  $('btnBle').disabled=false;$('btnBleOff').disabled=true;
+  if(device?.gatt?.connected)device.gatt.disconnect();
+ }
+}
+
+function renderEffects(){
+ const root=$('effects');root.innerHTML='';
+ names.forEach(name=>{
+  const m=mappings[name],d=document.createElement('div');d.className='effect';
+  d.innerHTML=`<strong>${name} <span class="small" data-state="${name}">${m.state?'현재 ON':'현재 OFF'}</span></strong>
+   <div class="field"><label>CC 번호 (입력 학습 가능)</label><input type="number" min="0" max="127" value="${m.cc}" data-cc="${name}" placeholder="예: 20"></div>
+   <button class="btn secondary" data-learn="${name}">입력 학습</button>
+   <div class="field"><label>ON SysEx HEX</label><textarea data-on="${name}" placeholder="F0 ... F7">${m.on}</textarea></div>
+   <div class="field"><label>OFF SysEx HEX</label><textarea data-off="${name}" placeholder="F0 ... F7">${m.off}</textarea></div>
+   <div class="row"><button class="btn green" data-send="${name}:on">ON 테스트</button><button class="btn secondary" data-send="${name}:off">OFF 테스트</button></div>`;
+  root.append(d);
+ });
+ root.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>{learning=b.dataset.learn;log(`${learning}: 풋스위치를 눌러 CC를 학습해.`);});
+ root.querySelectorAll('[data-cc]').forEach(i=>i.onchange=()=>{const v=i.value;if(v!==''&&(Number(v)<0||Number(v)>127)){alert('CC는 0~127 범위여야 해.');i.value=mappings[i.dataset.cc].cc;return;}mappings[i.dataset.cc].cc=v;});
+ root.querySelectorAll('[data-on]').forEach(i=>i.onchange=()=>mappings[i.dataset.on].on=i.value);
+ root.querySelectorAll('[data-off]').forEach(i=>i.onchange=()=>mappings[i.dataset.off].off=i.value);
+ root.querySelectorAll('[data-send]').forEach(b=>b.onclick=()=>{const [n,state]=b.dataset.send.split(':');try{sendMessage(mappings[n][state],`${n} ${state.toUpperCase()} 테스트`);mappings[n].state=state==='on';renderEffects();}catch(e){alert(e.message);log('테스트 전송 실패: '+e.message);}});
+}
+$('clearLog').addEventListener('click',()=>$('log').textContent='로그가 비어 있어.');
+renderEffects();
+</script>
+</body>
+</html>
