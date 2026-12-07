@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Chocolate Plus BLE MIDI 진단</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color-scheme: dark; background:#111827; color:#e5e7eb; }
+    body { max-width:760px; margin:0 auto; padding:16px; }
+    h1 { font-size:1.35rem; margin:0 0 8px; } h2 { font-size:1rem; margin:18px 0 8px; }
+    p { line-height:1.45; } .muted { color:#a5b4fc; font-size:.9rem; }
+    button { border:0; border-radius:8px; padding:11px 14px; margin:4px 4px 4px 0; font-weight:700; background:#2563eb; color:white; }
+    button.secondary { background:#374151; } button:disabled { opacity:.5; }
+    .card { border:1px solid #374151; border-radius:10px; padding:12px; margin:12px 0; background:#1f2937; }
+    #status { white-space:pre-wrap; } #log { max-height:52vh; overflow:auto; white-space:pre-wrap; font:12px ui-monospace,monospace; background:#030712; padding:10px; border-radius:8px; }
+    .ok { color:#86efac; } .warn { color:#fbbf24; } .bad { color:#fca5a5; }
+    code { background:#111827; padding:2px 4px; border-radius:4px; }
+  </style>
+</head>
+<body>
+  <h1>Chocolate Plus BLE MIDI 진단</h1>
+  <p class="muted">풋스위치의 BLE MIDI 알림만 수신합니다. 설정용 AE40/AE41/AE42 트래픽은 MIDI 입력으로 해석하지 않습니다.</p>
+
+  <div class="card">
+    <button id="connect">FootCtrlPlus 연결</button>
+    <button id="disconnect" class="secondary" disabled>연결 해제</button>
+    <button id="clear" class="secondary">로그 지우기</button>
+    <div id="status">상태: 대기 중</div>
+  </div>
+
+  <div class="card">
+    <h2>진단</h2>
+    <div id="inventory">아직 장치를 연결하지 않았습니다.</div>
+  </div>
+
+  <div class="card">
+    <h2>수신 로그</h2>
+    <div id="log" aria-live="polite">연결 후 A/B/C/D 풋스위치를 눌러 보세요.</div>
+  </div>
+
+  <script>
+    'use strict';
+    const MIDI_SERVICE = '03b80e5a-ede8-4b33-a751-6ce34ec4c700';
+    const MIDI_CHAR = '7772e5db-3868-4112-a1a9-f2669d106bf3';
+    const CONFIG_SERVICE = '0000ae40-0000-1000-8000-00805f9b34fb';
+    const CONFIG_RX = '0000ae42-0000-1000-8000-00805f9b34fb';
+    const $ = id => document.getElementById(id);
+    let device = null, midiCharacteristic = null, configCharacteristic = null;
+    let runningStatus = null;
+
+    function hex(bytes) { return [...bytes].map(b => b.toString(16).padStart(2,'0').toUpperCase()).join(' '); }
+    function now() { return new Date().toLocaleTimeString(); }
+    function log(text, cls='') {
+      const line = document.createElement('div'); line.textContent = `[${now()}] ${text}`;
+      if (cls) line.className = cls; $('log').appendChild(line); $('log').scrollTop = $('log').scrollHeight;
+    }
+    function setStatus(text, cls='') { $('status').textContent = '상태: ' + text; $('status').className = cls; }
+    function midiLength(status) {
+      if (status >= 0x80 && status <= 0xEF) return (status >> 4 === 0xC || status >> 4 === 0xD) ? 2 : 3;
+      if (status === 0xF1 || status === 0xF3) return 2;
+      if (status === 0xF2) return 3;
+      return 1;
+    }
+    function describe(status, data) {
+      const hi = status & 0xF0, ch = (status & 0x0F) + 1;
+      if (hi === 0xC0) return `Program Change ch${ch}: ${data[0]}`;
+      if (hi === 0xB0) return `Control Change ch${ch}: CC${data[0]}=${data[1]}`;
+      if (hi === 0x90) return `Note On ch${ch}: ${data[0]}, vel ${data[1]}`;
+      if (hi === 0x80) return `Note Off ch${ch}: ${data[0]}, vel ${data[1]}`;
+      if (hi === 0xE0) return `Pitch Bend ch${ch}: ${data[0] | (data[1] << 7)}`;
+      return `MIDI ${hex([status, ...data])}`;
+    }
+    // BLE MIDI 1.0: the first two bytes carry the timestamp; following bytes are MIDI.
+    function decodeBleMidi(bytes) {
+      if (bytes.length < 3) return [];
+      const out = [], midi = bytes.slice(2); let i = 0;
+      while (i < midi.length) {
+        let status = midi[i];
+        if (status < 0x80) { if (runningStatus == null) { i++; continue; } status = runningStatus; }
+        else { i++; if (status < 0xF0) runningStatus = status; }
+        const n = midiLength(status), data = [];
+        while (data.length < n - 1 && i < midi.length) {
+          if (midi[i] >= 0x80) break; data.push(midi[i++]);
+        }
+        if (data.length === n - 1) out.push({ status, data, text:describe(status, data) });
+        else break;
+        if (status >= 0xF8) runningStatus = runningStatus;
+      }
+      return out;
+    }
+    function onMidi(event) {
+      const bytes = new Uint8Array(event.target.value.buffer);
+      const messages = decodeBleMidi(bytes);
+      log(`BLE-MIDI notify  [${hex(bytes)}]`);
+      if (!messages.length) log('  해석 가능한 MIDI 메시지 없음 (패킷 형식을 확인하세요)', 'warn');
+      for (const m of messages) log(`  MIDI: ${hex([m.status, ...m.data])} — ${m.text}`, 'ok');
+    }
+    function onConfig(event) {
+      const bytes = new Uint8Array(event.target.value.buffer);
+      log(`CONFIG AE42 notify [${hex(bytes)}] — MIDI 입력으로 세지 않음`, 'warn');
+    }
+    async function listServices(server) {
+      const services = await server.getPrimaryServices();
+      const lines = [];
+      for (const s of services) {
+        lines.push(`서비스 ${s.uuid}`);
+        try { for (const c of await s.getCharacteristics()) lines.push(`  특성 ${c.uuid} [${c.properties.read?'read ':''}${c.properties.write?'write ':''}${c.properties.writeWithoutResponse?'writeWithoutResponse ':''}${c.properties.notify?'notify ':''}${c.properties.indicate?'indicate':''}]`); }
+        catch (e) { lines.push(`  특성 조회 실패: ${e.message}`); }
+      }
+      $('inventory').textContent = lines.join('\n') || '서비스 없음';
+    }
+    async function connect() {
+      if (!navigator.bluetooth) { setStatus('이 브라우저는 Web Bluetooth를 지원하지 않습니다.', 'bad'); return; }
+      try {
+        setStatus('장치 선택 대기 중…');
+        device = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'FootCtrlPlus' }, { services: [MIDI_SERVICE] }],
+          optionalServices: [MIDI_SERVICE, CONFIG_SERVICE]
+        });
+        device.addEventListener('gattserverdisconnected', disconnected);
+        setStatus(`${device.name || 'FootCtrlPlus'} 연결 중…`);
+        const server = await device.gatt.connect();
+        await listServices(server);
+        try {
+          const service = await server.getPrimaryService(MIDI_SERVICE);
+          midiCharacteristic = await service.getCharacteristic(MIDI_CHAR);
+          await midiCharacteristic.startNotifications();
+          midiCharacteristic.addEventListener('characteristicvaluechanged', onMidi);
+          log(`BLE-MIDI 구독 성공: ${MIDI_CHAR}`, 'ok');
+          setStatus('연결됨 — BLE-MIDI 알림 수신 중', 'ok');
+        } catch (e) {
+          log(`BLE-MIDI 서비스/특성 구독 실패: ${e.message}`, 'bad');
+          setStatus('연결됐지만 표준 BLE-MIDI 특성을 찾지 못함', 'bad');
+          try {
+            const cs = await server.getPrimaryService(CONFIG_SERVICE);
+            configCharacteristic = await cs.getCharacteristic(CONFIG_RX);
+            await configCharacteristic.startNotifications();
+            configCharacteristic.addEventListener('characteristicvaluechanged', onConfig);
+            log('설정용 AE42 알림만 구독했습니다. 이것은 MIDI 수신 성공을 의미하지 않습니다.', 'warn');
+          } catch (_) {}
+        }
+        $('connect').disabled = true; $('disconnect').disabled = false;
+      } catch (e) {
+        setStatus(`${e.name || 'Error'}: ${e.message}`, 'bad'); log(`연결 실패: ${e.name || 'Error'} — ${e.message}`, 'bad');
+      }
+    }
+    function disconnected() { setStatus('연결 해제됨', 'warn'); $('connect').disabled = false; $('disconnect').disabled = true; log('GATT 연결 해제'); }
+    async function disconnect() { if (device?.gatt?.connected) device.gatt.disconnect(); }
+    $('connect').addEventListener('click', connect); $('disconnect').addEventListener('click', disconnect); $('clear').addEventListener('click', () => $('log').textContent = '');
+  </script>
+</body>
+</html>
